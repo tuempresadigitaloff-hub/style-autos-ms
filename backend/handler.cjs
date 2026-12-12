@@ -16,7 +16,10 @@ async function initialize(){
    throw Error('Invalid database configuration');
  }
  db=createClient({url:process.env.TURSO_DATABASE_URL.trim().replace(/^libsql:\/\//i, 'https://'),authToken:credential});
- const statements = require('./schema.json');
+ const statements = [...require('./schema.json'),
+   'CREATE TABLE IF NOT EXISTS owner_recovery(id INTEGER PRIMARY KEY CHECK(id=1), email TEXT NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS recovery_links(hash TEXT PRIMARY KEY, purpose TEXT NOT NULL, email TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL)'
+ ];
  let transaction;
  let step = 'connect';
  try {
@@ -92,9 +95,65 @@ function rightsOf(user){
 async function catalog(){
   return (await all('SELECT * FROM cars ORDER BY id',[])).map(row=>({...JSON.parse(row.data),id:row.id}));
 }
+function mailReady(){
+  return Boolean(process.env.RESEND_API_KEY && process.env.RECOVERY_FROM_EMAIL);
+}
+async function sendRecoveryLink(purpose,email,salt){
+  check(mailReady(),'El envío de correo está pendiente de configuración.',503);
+  const key=secret();
+  const hash=tokenHash(key);
+  await run('DELETE FROM recovery_links WHERE expires<=?',[Date.now()]);
+  await run('INSERT INTO recovery_links VALUES(?,?,?,?,?)',[hash,purpose,email,salt,Date.now()+900000]);
+  const action=purpose==='verify'?'Confirmar correo de recuperación':'Restablecer contraseña';
+  const link='https://style-autos-ms.vercel.app/admin.html#'+purpose+'='+key;
+  try {
+    const response=await fetch('https://api.resend.com/emails',{
+      method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({from:process.env.RECOVERY_FROM_EMAIL,to:[email],subject:action+' · Style Autos MS',
+        text:action+' de admin en Style Autos MS. Abre este enlace en los próximos 15 minutos:\\n'+link+'\\nSi no lo solicitaste, puedes ignorarlo.'}),
+      signal:AbortSignal.timeout(8000)
+    });
+    if(!response.ok)throw Error('delivery');
+  }catch{
+    await run('DELETE FROM recovery_links WHERE hash=?',[hash]);
+    check(false,'El servicio de correo no ha podido enviar el enlace.',503);
+  }
+}
+async function consumeRecovery(body){
+  check(typeof body.key==='string' && /^[a-f0-9]{64}$/.test(body.key),'Enlace inválido.',400);
+  const verify=body.purpose==='verify';
+  check(verify || body.purpose==='reset');
+  const hash=tokenHash(body.key);
+  const tx=await db.transaction('write');
+  try {
+    const result=await tx.execute({sql:`SELECT l.* FROM recovery_links l JOIN accounts a ON a.name='admin' AND a.active=1 AND a.salt=l.salt
+      WHERE l.hash=? AND l.purpose=? AND l.expires>? AND (l.purpose='verify' OR l.email=(SELECT email FROM owner_recovery WHERE id=1))`,
+      args:[hash,body.purpose,Date.now()]});
+    const link=result.rows[0];
+    check(link,'El enlace ha caducado o ya se ha utilizado.',400);
+    if(verify){
+      await tx.execute({sql:'INSERT INTO owner_recovery VALUES(1,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email',args:[link.email]});
+    }else{
+      await tx.execute({sql:"UPDATE accounts SET salt=?,hash=? WHERE name='admin'",args:passwordData(body.password)});
+      await tx.execute("DELETE FROM sessions WHERE name='admin'");
+    }
+    await tx.execute('DELETE FROM recovery_links');
+    await tx.commit();
+    return {};
+  }finally{tx.close();}
+}
 async function api(route,body,req,res){
   const token = req.headers.cookie?.match(/(?:^|; *)style=([a-f0-9]{64})(?:;|$)/)?.[1];
   const cookie = value => res.setHeader('Set-Cookie','style='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(value?28800:0)+'; Secure');
+  if(route==='consume-recovery')return consumeRecovery(body);
+  if(route==='request-recovery'){
+    check(mailReady(),'La recuperación por correo aún no está configurada.',503);
+    await throttle('recovery:'+clientAddress(req),3);
+    await throttle('owner-recovery',1);
+    const owner=await one("SELECT r.email,a.salt FROM owner_recovery r JOIN accounts a ON a.name='admin' AND a.active=1 WHERE r.id=1");
+    if(owner)await sendRecoveryLink('reset',owner.email,owner.salt);
+    return {};
+  }
   if(route==='setup'){
     check(process.env.STYLE_SETUP_KEY?.length>=32 && body.key===process.env.STYLE_SETUP_KEY && !(await lookup('admin')),'Enlace de configuración inválido o caducado.',403);
     await run('INSERT INTO accounts VALUES(?,?,?,?,1)',['admin',...passwordData(body.password),'[]']);
@@ -129,6 +188,17 @@ async function api(route,body,req,res){
   check(user?.active && session.until>Date.now(),'Inicia sesión para continuar.',401);
   const rights=rightsOf(user);
   if(route==='me')return {name:user.name,rights};
+  if(route==='recovery-settings' || route==='enroll-recovery'){
+    check(user.name==='admin','Acceso denegado.',403);
+    if(route==='recovery-settings')return {email:(await one('SELECT email FROM owner_recovery WHERE id=1'))?.email || '',enabled:mailReady()};
+    await throttle('enroll:'+clientAddress(req),5);
+    clean(body.currentPassword,128);
+    check(crypto.timingSafeEqual(digest(body.currentPassword,user.salt),Buffer.from(user.hash,'hex')),'Contraseña actual incorrecta.',403);
+    const email=clean(body.email,254).trim().toLowerCase();
+    check(/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email),'Introduce un correo válido.');
+    await sendRecoveryLink('verify',email,user.salt);
+    return {};
+  }
   if(route==='change-password'){
     check(user.name==='admin','Acceso denegado.',403);
     await throttle('password:'+clientAddress(req),10);
