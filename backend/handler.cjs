@@ -18,6 +18,7 @@ async function initialize(){
  db=createClient({url:process.env.TURSO_DATABASE_URL.trim().replace(/^libsql:\/\//i, 'https://'),authToken:credential});
  const statements = [...require('./schema.json'),
    'CREATE TABLE IF NOT EXISTS owner_recovery(id INTEGER PRIMARY KEY CHECK(id=1), email TEXT NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS owner_codes(hash TEXT PRIMARY KEY NOT NULL)',
    'CREATE TABLE IF NOT EXISTS recovery_links(hash TEXT PRIMARY KEY, purpose TEXT NOT NULL, email TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL)'
  ];
  let transaction;
@@ -145,6 +146,23 @@ async function consumeRecovery(body){
 async function api(route,body,req,res){
   const token = req.headers.cookie?.match(/(?:^|; *)style=([a-f0-9]{64})(?:;|$)/)?.[1];
   const cookie = value => res.setHeader('Set-Cookie','style='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(value?28800:0)+'; Secure');
+  if(route==='use-owner-code'){
+    await throttle('redeem:'+clientAddress(req),6);
+    check(typeof body.code==='string' && body.code.length<=64,'Código no válido.');
+    const code=body.code.toLowerCase().replace(/[-\s]/g,'');
+    check(/^[0-9a-f]{32}$/.test(code),'Código no válido.');
+    const tx=await db.transaction('write');
+    try{
+      const used=await tx.execute({sql:'DELETE FROM owner_codes WHERE hash=? RETURNING hash',args:[tokenHash(code)]});
+      check(used.rows.length===1,'Código no válido o ya utilizado.');
+      const changed=await tx.execute({sql:"UPDATE accounts SET salt=?,hash=? WHERE name='admin' AND active=1 RETURNING name",args:passwordData(body.password)});
+      check(changed.rows.length===1,'Cuenta no disponible.');
+      await tx.execute("DELETE FROM sessions WHERE name='admin'");
+      await tx.execute('DELETE FROM recovery_links');
+      await tx.commit();
+      return {};
+    }finally{tx.close();}
+  }
   if(route==='consume-recovery')return consumeRecovery(body);
   if(route==='request-recovery'){
     check(mailReady(),'La recuperación por correo aún no está configurada.',503);
@@ -198,6 +216,22 @@ async function api(route,body,req,res){
     check(/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email),'Introduce un correo válido.');
     await sendRecoveryLink('verify',email,user.salt);
     return {};
+  }
+  if(route==='generate-owner-codes'){
+    check(user.name==='admin','Acceso denegado.',403);
+    await throttle('generate-codes:'+clientAddress(req),5);
+    clean(body.currentPassword,128);
+    check(crypto.timingSafeEqual(digest(body.currentPassword,user.salt),Buffer.from(user.hash,'hex')),'Contraseña actual incorrecta.',403);
+    const codes=Array.from({length:8},()=>crypto.randomBytes(16).toString('hex'));
+    const tx=await db.transaction('write');
+    try{
+      const owner=await tx.execute({sql:"SELECT 1 FROM accounts WHERE name='admin' AND salt=? AND active=1",args:[user.salt]});
+      check(owner.rows.length===1,'Vuelve a iniciar sesión.',401);
+      await tx.execute('DELETE FROM owner_codes');
+      for(const code of codes)await tx.execute({sql:'INSERT INTO owner_codes VALUES(?)',args:[tokenHash(code)]});
+      await tx.commit();
+      return {codes:codes.map(code=>code.match(/.{4}/g).join('-'))};
+    }finally{tx.close();}
   }
   if(route==='change-password'){
     check(user.name==='admin','Acceso denegado.',403);
