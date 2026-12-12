@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes',password:'Cambiar contraseña',recovery:'Correo de recuperación'};
+const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes',password:'Cambiar contraseña',recovery:'Correo de recuperación',codes:'Códigos de recuperación'};
 const recoveryLink=/^#(verify|reset)=([a-f0-9]{64})$/.exec(location.hash);
 const setup = recoveryLink ? '' : location.hash.slice(1);
 if(recoveryLink)history.replaceState(null,'',location.pathname+location.search);
@@ -68,7 +68,7 @@ function editForm(heading,markup,submit){
   form.scrollIntoView({block:'start'});
 }
 function editUser(user){
-  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq','password','recovery'].includes(key));
+  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq','password','recovery','codes'].includes(key));
   editForm(user?'Editar permisos':'Nuevo trabajador',
     '<label>Usuario<input name="name" pattern="[a-zA-Z0-9._\\-]{3,32}" required autocomplete="off"></label>'+
     '<label>'+ (user?'Nueva contraseña (dejar en blanco para conservarla)':'Contraseña') +
@@ -229,6 +229,31 @@ async function load(key){
   $('#section-picker').value=key;
   for(const b of $('#tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===key));
   $('#title').focus({preventScroll:true});
+  if(key==='codes'){
+    const form=add($('#editor'),'form','');
+    form.innerHTML='<p>Genera 8 códigos y guárdalos en privado. Al generar un nuevo grupo se invalidan los anteriores.</p><label>Contraseña actual<input type="password" name="currentPassword" required maxlength="128" autocomplete="current-password"></label><button class="btn">Generar códigos</button>';
+    form.onsubmit=event=>{
+      event.preventDefault();
+      run(async()=>{
+        const submit=form.querySelector('button');
+        submit.disabled=true;
+        try{
+          const data=await api('generate-owner-codes',{currentPassword:form.elements.currentPassword.value});
+          if(!form.isConnected)return;
+          form.reset();
+          form.replaceChildren();
+          const label=add(form,'label','Copia estos códigos ahora. Cada uno sirve una vez.');
+          const box=add(label,'textarea','');
+          box.readOnly=true;
+          box.rows=data.codes.length;
+          box.value=data.codes.join('\n');
+          box.focus();
+          box.select();
+        }finally{submit.disabled=false}
+      });
+    };
+    return;
+  }
   if(key==='recovery'){
     const settings=await api('recovery-settings');
     if(version!==revision||!me)return;
@@ -297,10 +322,10 @@ async function start(account){
   const groups=[
     ['Solicitudes',['consultas','visitas','financiacion','tasaciones']],
     ['Concesionario',['catalogo','contacto','faq']],
-    ['Equipo',['usuarios','password','recovery']]
+    ['Equipo',['usuarios','password','recovery','codes']]
   ];
   for(const [caption,keys] of groups){
-    const visible=keys.filter(key=>['password','recovery'].includes(key) ? me.name==='admin' : me.rights.includes(key));
+    const visible=keys.filter(key=>['password','recovery','codes'].includes(key) ? me.name==='admin' : me.rights.includes(key));
     if(!visible.length)continue;
     const group=add($('#tabs'),'div','');
     group.className='nav-group';
@@ -332,12 +357,14 @@ login.onsubmit=event=>{
     await start(account);
   });
 };
-if(recoveryLink){
-  const [,purpose,key]=recoveryLink;
+const codeMode=new URLSearchParams(location.search).get('recuperar')==='codigo';
+if(recoveryLink || codeMode){
+  const [,purpose,key]=recoveryLink || [];
   const verify=purpose==='verify';
   login.hidden=false;
   login.replaceChildren();
   add(login,'h1',verify?'Verifica tu correo':'Restablece tu contraseña');
+  if(codeMode)login.insertAdjacentHTML('beforeend','<label>Código de recuperación<input name="code" autocomplete="off" maxlength="64" required></label>');
   if(!verify){
     login.insertAdjacentHTML('beforeend','<label>Nueva contraseña (mínimo 12 caracteres)<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>'+
       '<label>Repite la contraseña<input type="password" name="confirm" autocomplete="new-password" required></label>');
@@ -351,7 +378,8 @@ if(recoveryLink){
       if(!verify && values.get('password')!==values.get('confirm'))throw Error('Las contraseñas deben coincidir.');
       submit.disabled=true;
       try{
-        await api('consume-recovery',{purpose,key,password:values.get('password')});
+        if(codeMode)await api('use-owner-code',{code:values.get('code'),password:values.get('password')});
+        else await api('consume-recovery',{purpose,key,password:values.get('password')});
         login.replaceChildren();
         message(verify?'Correo de recuperación verificado.':'Contraseña guardada. Ya puedes iniciar sesión.');
         add(login,'a','Ir al acceso del equipo').href='admin.html';
@@ -367,7 +395,8 @@ if(recoveryLink){
   $('#login button').textContent='Configurar administrador';
   message('Usa al menos 12 caracteres.');
 }else{
-  const forgot=button(login,'He olvidado mi contraseña',async()=>{
+  add(login,'a','Recuperar con un código').href='admin.html?recuperar=codigo';
+  const forgot=button(login,'Recuperar por correo',async()=>{
     forgot.disabled=true;
     try{
       await api('request-recovery');
