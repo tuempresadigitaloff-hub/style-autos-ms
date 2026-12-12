@@ -11,18 +11,27 @@ async function run(sql,args=[]){return {changes:(await db.execute({sql,args})).r
 async function initialize(){
  if(!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)throw Error('Missing database');
  db=createClient({url:process.env.TURSO_DATABASE_URL.trim(),authToken:process.env.TURSO_AUTH_TOKEN.trim()});
+ const statements = require('./schema.json');
+ let transaction;
+ let step = 'connect';
  try {
-   await db.batch(require('./schema.json'),'write');
+   await db.execute('SELECT 1');
+   step = 'begin';
+   transaction = await db.transaction('write');
+   for (const [index, statement] of statements.entries()) {
+     step = index;
+     await transaction.execute(statement);
+   }
+   step = 'commit';
+   await transaction.commit();
  } catch (error) {
+   const description = String(error.message).toLowerCase();
+   const reason = ['unauthorized', 'invalid jwt', 'expired', 'read-only', 'not found', 'syntax error', 'no such column', 'invalid url', 'blocked', 'unsupported'].find(term => description.includes(term));
    const code = String(error.code || '');
-   const cause = String(error.cause?.code || '');
-   const status = Number(error.cause?.status || error.status);
-   console.error('Database initialization failed', {
-     code: /^[A-Z_]{2,45}$/.test(code) ? code : 'UNKNOWN',
-     cause: /^[A-Z_]{2,45}$/.test(cause) ? cause : undefined,
-     status: status >= 400 && status < 600 ? status : undefined
-   });
+   console.error('Database initialization failed', { step, reason, code: /^[A-Z_]{2,45}$/.test(code) ? code : 'UNKNOWN', status: Number(error.cause?.status || error.status) || undefined });
    throw error;
+ } finally {
+   transaction?.close();
  }
 }
 async function faqList(){return (await all('SELECT id,question,answer FROM faq ORDER BY id',[]));}
