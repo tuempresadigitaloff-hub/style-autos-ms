@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101110">
+<title>Valorar mi coche | Style Autos MS</title>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#inicio">Ir al contenido</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="index.html#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navigation">Menú</button>
+<nav id="navigation" aria-label="Principal">
+<a href="index.html#vehiculos">Catálogo</a>
+<a href="visita.html">Visita</a>
+<a href="financiacion.html">Financiación</a>
+<a href="valoracion.html" aria-current="page">Tasación</a>
+<a href="index.html#contacto">Contacto</a>
+</nav>
+</div>
+</header>
+<main id="inicio">
+<div class="wrap back">
+<a href="index.html#inicio">Volver al inicio</a>
+</div>
+<section class="service-section" id="valoracion">
+<div class="wrap service-layout">
+ <div>
+<h1>Tasador de coches</h1>
+<p>Compara tu coche con anuncios del mismo modelo y año en España. La estimación usa los tres kilometrajes más próximos.</p>
+<p class="sample">
+<button type="button" id="example" class="btn quiet">Probar con un Citroën C3</button>
+</p>
+</div>
+ <form id="valuation-form">
+<div class="form-pair">
+   <label>Marca<input name="make" autocomplete="off" maxlength="60" placeholder="Escribe una marca" required>
+</label>
+   <label>Modelo<input name="model" autocomplete="off" maxlength="90" placeholder="Ej. C3" required>
+</label>
+   <label>Año<input name="year" type="number" min="1886" step="1" required>
+</label>
+<label>Kilometraje<input name="km" type="number" min="0" max="2000000" step="1" required>
+</label>
+</div>
+ <p id="coverage" aria-live="polite">
+</p>
+
+<label>Coste de reparaciones (€)<input type="number" min="0" max="10000000" step="0.01" name="repairs" value="0" required>
+</label>
+   <button class="btn" type="submit">Ver valoración</button>
+   <div class="service-result" role="status" hidden>
+</div>
+   </form><form id="follow" hidden><h3>¿Quieres que te llamemos?</h3><label>Nombre<input name="customer" maxlength="80" autocomplete="name" required></label><label>Teléfono<input type="tel" name="phone" autocomplete="tel" maxlength="25" required></label><button class="btn">Enviar mis datos y el resultado al equipo</button><output role="status"></output></form>
+</div>
+</section>
+</main>
+<footer class="foot">
+<div class="wrap">
+<a class="brand" href="index.html#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<p>Propuesta de rediseño</p>
+</div>
+</footer>
+<script src="mercado.js" defer>
+</script>
+<script src="script.js" defer>
+</script>
+</body>
+</html>

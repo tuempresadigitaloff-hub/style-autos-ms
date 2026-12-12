@@ -1,0 +1,70 @@
+[
+  "CREATE TABLE IF NOT EXISTS accounts(name TEXT PRIMARY KEY, salt TEXT, hash TEXT, rights TEXT, active INTEGER)",
+  "CREATE TABLE IF NOT EXISTS cars(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT)",
+  "CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, area TEXT, customer TEXT, phone TEXT, details TEXT, status TEXT, created TEXT)",
+  "CREATE TABLE IF NOT EXISTS contact(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS faq(id INTEGER PRIMARY KEY AUTOINCREMENT, question TEXT NOT NULL, answer TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS faq_config(id INTEGER PRIMARY KEY CHECK(id=1))",
+  "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,name TEXT,until INTEGER)",
+  "CREATE TABLE IF NOT EXISTS attempts(k TEXT PRIMARY KEY,window INTEGER,count INTEGER)",
+  "CREATE TABLE IF NOT EXISTS online_seed(id INTEGER PRIMARY KEY)",
+  {
+    "sql": "INSERT INTO cars(data) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "{\"name\":\"Mercedes-AMG GT\",\"category\":\"Deportivo\",\"image\":\"1688026238340-ef31356d320c\",\"year\":2020,\"km\":34000,\"fuel\":\"Gasolina\",\"price\":82900}"
+    ]
+  },
+  {
+    "sql": "INSERT INTO cars(data) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "{\"name\":\"BMW Serie 3\",\"category\":\"Berlina\",\"image\":\"1555215695-3004980ad54e\",\"year\":2021,\"km\":52000,\"fuel\":\"Diésel\",\"price\":31900}"
+    ]
+  },
+  {
+    "sql": "INSERT INTO cars(data) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "{\"name\":\"Audi Q7\",\"category\":\"SUV\",\"image\":\"1606664515524-ed2f786a0bd6\",\"year\":2021,\"km\":58000,\"fuel\":\"Diésel\",\"price\":48900}"
+    ]
+  },
+  {
+    "sql": "INSERT INTO cars(data) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "{\"name\":\"Porsche 911 Carrera\",\"category\":\"Deportivo\",\"image\":\"1503376780353-7e6692767b70\",\"year\":2019,\"km\":42000,\"fuel\":\"Gasolina\",\"price\":75900}"
+    ]
+  },
+  {
+    "sql": "INSERT INTO cars(data) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "{\"name\":\"Mercedes-Benz Clase C\",\"category\":\"Berlina\",\"image\":\"1618843479313-40f8afb4b4d8\",\"year\":2022,\"km\":36000,\"fuel\":\"Gasolina\",\"price\":36900}"
+    ]
+  },
+  {
+    "sql": "INSERT INTO faq(question,answer) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "¿Cómo puedo ver un coche en persona?",
+      "Abre la ficha del coche y pulsa «Preparar visita». Elige fecha y hora y deja tu nombre y teléfono para que el equipo pueda confirmar la cita."
+    ]
+  },
+  {
+    "sql": "INSERT INTO faq(question,answer) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "¿Qué necesito para calcular la cuota mensual?",
+      "En «Financiación», introduce el precio, la entrada, el plazo en meses y el tipo de interés anual. Verás una cuota orientativa. La simulación excluye comisiones y seguros."
+    ]
+  },
+  {
+    "sql": "INSERT INTO faq(question,answer) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "¿Cómo se calcula el valor de mi coche?",
+      "En «Tasación», indica la marca, el modelo, el año y los kilómetros. Si hay referencias para ese modelo y año, el tasador usa la mediana de los tres anuncios con kilometraje más cercano y descuenta las reparaciones que indiques."
+    ]
+  },
+  {
+    "sql": "INSERT INTO faq(question,answer) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM online_seed)",
+    "args": [
+      "¿Cómo sé si un vehículo sigue disponible?",
+      "En «Contacto» encontrarás los canales disponibles del concesionario. Indica la marca y el modelo que te interesa para que el equipo pueda comprobarlo."
+    ]
+  },
+  "INSERT OR IGNORE INTO online_seed VALUES(1)"
+]

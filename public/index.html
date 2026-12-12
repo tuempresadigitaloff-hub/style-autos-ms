@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101110">
+<title>Style Autos MS · Selección de ocasión</title>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#inicio">Ir al contenido</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navigation">Menú</button>
+<nav id="navigation" aria-label="Principal">
+<a href="#vehiculos">Catálogo</a>
+<a href="visita.html">Visita</a>
+<a href="financiacion.html">Financiación</a>
+<a href="valoracion.html">Tasación</a>
+<a href="#contacto">Contacto</a>
+</nav>
+</div>
+</header>
+<main id="inicio">
+<div class="hero">
+<img fetchpriority="high" src="https://images.unsplash.com/photo-1688026238340-ef31356d320c?auto=format&amp;w=1680&amp;q=84" alt="">
+<div class="wrap">
+<span class="eyebrow">Vehículos de ocasión</span>
+<h1>Encuentra<br>
+<em>tu coche.</em>
+</h1>
+<form id="quick-search" class="quick-search" role="search" aria-label="Búsqueda rápida de coches">
+ <label for="hero-query">Marca, modelo o año</label>
+ <div>
+<input id="hero-query" type="search" placeholder="Ej. Porsche, BMW o 2021" autocomplete="off">
+<button type="submit" class="btn">Buscar coches</button>
+</div>
+</form>
+<a class="hero-all" href="#vehiculos">Ver todo el catálogo</a>
+</div>
+</div>
+<section id="vehiculos">
+<div class="wrap">
+<div class="section-head">
+<div>
+<h2>Vehículos de ocasión</h2>
+<p>Catálogo de demostración. Fotos, precios y datos ilustrativos.</p>
+</div>
+<p id="count" aria-live="polite">
+</p>
+</div>
+<div class="catalog-controls">
+ <label>Marca, modelo o año<input type="search" id="catalog-query" placeholder="Buscar vehículo" autocomplete="off">
+</label>
+ <label>Precio máximo<select id="budget">
+<option value="">Cualquier precio</option>
+<option value="40000">Hasta 40.000 €</option>
+<option value="60000">Hasta 60.000 €</option>
+<option value="80000">Hasta 80.000 €</option>
+</select>
+</label>
+ <label>Ordenar<select id="sort">
+<option value="">Selección destacada</option>
+<option value="price">Menor precio</option>
+<option value="recent">Más recientes</option>
+<option value="km">Menor kilometraje</option>
+</select>
+</label>
+</div>
+<div class="filters" role="group" aria-label="Filtrar por carrocería">
+<button data-filter="Todos" aria-pressed="true" type="button">Todos</button>
+<button data-filter="Berlina" aria-pressed="false" type="button">Berlinas</button>
+<button data-filter="SUV" aria-pressed="false" type="button">SUV</button>
+<button data-filter="Deportivo" aria-pressed="false" type="button">Deportivos</button>
+</div>
+<div class="grid" id="cars">
+</div>
+<div class="empty" id="empty" hidden>
+<p>No hay coches que coincidan con esta búsqueda.</p>
+<button class="btn" id="reset" type="button">Quitar filtros</button>
+</div>
+</div>
+</section>
+<section class="enquiries" id="consultas">
+<div class="wrap">
+<div class="section-head">
+<div>
+<h2>¿Qué necesitas?</h2>
+</div>
+</div>
+<div class="enquiry-grid">
+ <article>
+<h3>Ver un coche</h3>
+<p>Pregunta por la disponibilidad o prepara una visita.</p>
+<a class="btn quiet" href="visita.html">Preparar una visita</a>
+</article>
+ <article>
+<h3>Financiación</h3>
+<p>Descubre cuánto pagarías cada mes.</p>
+<a class="btn quiet" href="financiacion.html">Calcular mi cuota</a>
+</article>
+ <article>
+<h3>Tasa tu coche</h3>
+<p>Calcula una referencia de precio con anuncios comparables.</p>
+<a class="btn quiet" href="valoracion.html">Tasar mi coche</a>
+</article>
+</div>
+</div>
+</section>
+
+<section class="faq-section" id="preguntas" aria-labelledby="faq-heading"><div class="wrap faq-layout">
+<h2 id="faq-heading">Preguntas frecuentes</h2>
+<div id="faq-list"><details><summary>¿Cómo puedo ver un coche en persona?</summary><p>Abre la ficha del coche y pulsa «Preparar visita». Elige fecha y hora y deja tu nombre y teléfono para que el equipo pueda confirmar la cita.</p></details>
+<details><summary>¿Qué necesito para calcular la cuota mensual?</summary><p>En «Financiación», introduce el precio, la entrada, el plazo en meses y el tipo de interés anual. Verás una cuota orientativa. La simulación excluye comisiones y seguros.</p></details>
+<details><summary>¿Cómo se calcula el valor de mi coche?</summary><p>En «Tasación», indica la marca, el modelo, el año y los kilómetros. Si hay referencias para ese modelo y año, el tasador usa la mediana de los tres anuncios con kilometraje más cercano y descuenta las reparaciones que indiques.</p></details>
+<details><summary>¿Cómo sé si un vehículo sigue disponible?</summary><p>En «Contacto» encontrarás los canales disponibles del concesionario. Indica la marca y el modelo que te interesa para que el equipo pueda comprobarlo.</p></details></div>
+</div></section>
+<section class="contact" id="contacto">
+<div class="wrap">
+<div>
+<span class="eyebrow">Contacto</span>
+<h2>Habla con nosotros</h2>
+<div class="contact-links" id="contact-links" hidden></div>
+<p>Prepara una consulta sobre disponibilidad, características o una visita.</p>
+</div>
+<form id="enquiry-form">
+<label>Vehículo<select name="vehicle">
+<option value="">Consulta general</option>
+</select>
+</label>
+<fieldset class="form-pair" data-online disabled hidden><label>Tu nombre<input name="customer" maxlength="80" autocomplete="name" required></label><label>Tu teléfono<input name="phone" type="tel" autocomplete="tel" maxlength="25" required></label></fieldset>
+<label>Tu consulta<textarea name="message" required maxlength="500" placeholder="Me gustaría saber…">
+</textarea>
+</label>
+<button class="btn" type="submit" disabled>Enviar consulta</button>
+<p id="enquiry-hint">Conectando con el concesionario…</p>
+<p class="status" role="status" tabindex="-1" hidden>
+</p>
+</form>
+</div>
+</section>
+</main>
+<footer class="foot">
+<div class="wrap">
+<a class="brand" href="#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<a href="#preguntas" id="faq-link">Preguntas frecuentes</a>
+<a class="team-entry" href="admin.html">Equipo</a>
+</div>
+</footer>
+<dialog aria-labelledby="detail-title">
+<div class="dialog-head">
+<h3 id="detail-title">
+</h3>
+<button class="close" type="button">Cerrar</button>
+</div>
+<div class="detail-media">
+<img class="detail-photo" alt="">
+<p class="media-fallback" hidden>Fotografía no disponible</p>
+</div>
+<p class="specs">
+</p>
+<p class="detail-description">
+</p>
+<p class="price">
+</p>
+<div class="actions">
+<a class="btn" id="book" href="visita.html">Preparar visita</a>
+<a class="btn quiet" id="loan" href="financiacion.html">Calcular cuota</a>
+<button class="btn quiet" id="ask" type="button">Preguntar</button>
+</div>
+</dialog>
+<script src="script.js" defer>
+</script>
+</body>
+</html>

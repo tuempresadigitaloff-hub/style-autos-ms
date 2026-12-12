@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Equipo | Style Autos MS</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"><script defer src="admin.js"></script></head>
+<body><header class="top"><div class="wrap"><a class="brand" href="/">STYLE AUTOS MS</a><button class="btn quiet" id="exit" hidden>Cerrar sesión</button></div></header>
+<main class="wrap"><p id="notice" role="alert"></p>
+<form id="login" hidden><h1>Acceso del equipo</h1><label>Usuario<input name="name" autocomplete="username" required value="admin"></label>
+<label>Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<label class="check"><input type="checkbox" id="show">Mostrar contraseña</label>
+<button class="btn">Entrar</button></form>
+<div id="panel" hidden><aside class="workspace-nav"><p id="identity"></p>
+<label class="mobile-sections">Sección del panel<select id="section-picker"></select></label>
+<nav id="tabs" aria-label="Áreas de trabajo"></nav></aside>
+<section class="workspace-body" aria-labelledby="title"><h2 id="title" tabindex="-1"></h2>
+<div id="editor"></div><div id="records"></div></section></div></main></body></html>

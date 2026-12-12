@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101110">
+<title>Preparar una visita | Style Autos MS</title>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#inicio">Ir al contenido</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="index.html#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navigation">Menú</button>
+<nav id="navigation" aria-label="Principal">
+<a href="index.html#vehiculos">Catálogo</a>
+<a href="visita.html" aria-current="page">Visita</a>
+<a href="financiacion.html">Financiación</a>
+<a href="valoracion.html">Tasación</a>
+<a href="index.html#contacto">Contacto</a>
+</nav>
+</div>
+</header>
+<main id="inicio">
+<div class="wrap back">
+<a href="index.html#inicio">Volver al inicio</a>
+</div>
+<section class="service-section" id="visita">
+<div class="wrap service-layout">
+ <div>
+<h1>Prepara tu visita</h1>
+<p>Elige el coche y una fecha y hora preferidas. La cita requiere confirmación del concesionario.</p>
+</div>
+ <form id="visit-form">
+<label>Vehículo<select name="vehicle" data-stock required>
+<option value="">Selecciona un coche</option>
+</select>
+</label>
+ <div class="form-pair">
+<label>Fecha preferida<input name="date" type="date" required>
+</label>
+<label>Hora preferida<input name="time" type="time" required>
+</label>
+</div>
+ <fieldset data-online hidden disabled><label>Nombre<input name="customer" maxlength="80" autocomplete="name" required></label><label>Teléfono<input type="tel" name="phone" autocomplete="tel" maxlength="25" required></label></fieldset><button class="btn" type="submit">Solicitar visita</button>
+<div class="service-result" role="status" hidden>
+</div>
+</form>
+</div>
+</section>
+</main>
+<footer class="foot">
+<div class="wrap">
+<a class="brand" href="index.html#inicio">
+<img class="brand-logo" src="image.webp" width="72" height="72" alt="" hidden>
+<span>STYLE AUTOS MS</span>
+</a>
+<p>Propuesta de rediseño</p>
+</div>
+</footer>
+<script src="script.js" defer>
+</script>
+</body>
+</html>

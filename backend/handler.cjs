@@ -1,0 +1,202 @@
+const crypto=require('node:crypto');
+const {createClient}=require('@libsql/client');
+const scopes=['catalogo','consultas','visitas','financiacion','tasaciones'];
+const secret=()=>crypto.randomBytes(32).toString('hex');
+const tokenHash=value=>crypto.createHash('sha256').update(value).digest('hex');
+const clientAddress=req=>req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress;
+let db,ready;
+async function all(sql,args=[]){return (await db.execute({sql,args})).rows;}
+async function one(sql,args=[]){return (await all(sql,args))[0];}
+async function run(sql,args=[]){return {changes:(await db.execute({sql,args})).rowsAffected};}
+async function initialize(){
+ if(!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)throw Error('Missing database');
+ db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN});
+ await db.batch(require('./schema.json'),'write');
+}
+async function faqList(){return (await all('SELECT id,question,answer FROM faq ORDER BY id',[]));}
+async function publicContact(){
+  return JSON.parse((await one('SELECT data FROM contact WHERE id=1',[]))?.data || '{}');
+}
+async function saveContact(input){
+  const contact={};
+  for(const key of ['phone','whatsapp','instagram','email','address']){
+    check(typeof input[key]==='string' && input[key].length<=240,'Revisa el campo de contacto.');
+    contact[key]=input[key].trim();
+  }
+  for(const key of ['phone','whatsapp']){
+    if(!contact[key])continue;
+    let digits=contact[key].replace(/[ ()-]/g,'');
+    if(digits.startsWith('00'))digits='+'+digits.slice(2);
+    if(/^\d{9}$/.test(digits))digits='+34'+digits;
+    check(/^\+[1-9]\d{6,14}$/.test(digits),'Indica un teléfono con prefijo internacional, por ejemplo +34 seguido del número.');
+    contact[key]=digits;
+  }
+  contact.instagram=contact.instagram.replace(/^https?:\/\/(?:www\.)?instagram\.com\//i,'').replace(/\/$/,'').replace(/^@/,'');
+  check(!contact.instagram || /^[a-z0-9._]{1,30}$/i.test(contact.instagram),'Introduce el usuario de Instagram o el enlace a su perfil.');
+  check(!contact.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email),'Revisa el correo electrónico.');
+  await run('INSERT INTO contact VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',[JSON.stringify(contact)]);
+  return contact;
+}
+const lookup = name => one("SELECT * FROM accounts WHERE name=?",[name]);
+const digest = (password,salt) => crypto.scryptSync(password,salt,64,{N:32768,r:8,p:3,maxmem:67108864});
+function check(condition,message='Datos incorrectos',status=400){
+  if(!condition) throw Object.assign(new Error(message),{status});
+}
+function clean(value,max=80){
+  check(typeof value==='string' && value.trim() && value.length<=max);
+  return value.trim();
+}
+function passwordData(password){
+  check(typeof password==='string' && password.trim().length>=12 && password.length<=128,'Usa entre 12 y 128 caracteres.');
+  const salt=secret();
+  return [salt,digest(password,salt).toString('hex')];
+}
+function accountVersion(salt){
+  return crypto.createHash('sha256').update(salt).digest('hex');
+}
+async function revoke(name){await run('DELETE FROM sessions WHERE name=?',[name]);}
+async function throttle(key,max){
+  const window=Math.floor(Date.now()/60000);
+  const row=await one('INSERT INTO attempts(k,window,count) VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END, window=excluded.window RETURNING count',[key,window]);
+  check(row.count<=max,'Espera un minuto.',429);
+}
+function rightsOf(user){
+  return user.name==='admin' ? [...scopes,'usuarios','contacto','faq'] : JSON.parse(user.rights);
+}
+async function catalog(){
+  return (await all('SELECT * FROM cars ORDER BY id',[])).map(row=>({...JSON.parse(row.data),id:row.id}));
+}
+async function api(route,body,req,res){
+  const token = req.headers.cookie?.match(/(?:^|; *)style=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const cookie = value => res.setHeader('Set-Cookie','style='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(value?28800:0)+'; Secure');
+  if(route==='setup'){
+    check(process.env.STYLE_SETUP_KEY?.length>=32 && body.key===process.env.STYLE_SETUP_KEY && !(await lookup('admin')),'Enlace de configuración inválido o caducado.',403);
+    await run('INSERT INTO accounts VALUES(?,?,?,?,1)',['admin',...passwordData(body.password),'[]']);
+
+    return {};
+  }
+  if(route==='login'){
+    await throttle('login:'+clientAddress(req),12);
+    const name=clean(body.name,32).toLowerCase();
+    const user=await lookup(name);
+    clean(body.password,128);
+    const attempt=digest(body.password,user?.salt || 'unknown');
+    check(user?.active && crypto.timingSafeEqual(attempt,Buffer.from(user.hash,'hex')),'Usuario o contraseña incorrectos.',401);
+    const key=secret();
+    if(token)await run('DELETE FROM sessions WHERE token=?',[tokenHash(token)]);
+    await run('INSERT INTO sessions(token,name,until) VALUES(?,?,?)',[tokenHash(key),name,Date.now()+28800000]);
+    cookie(key);
+    return {name,rights:rightsOf(user)};
+  }
+  if(route==='logout'){if(token)await run('DELETE FROM sessions WHERE token=?',[tokenHash(token)]);cookie('');return {};}
+  if(route==='request'){
+    await throttle('request:'+clientAddress(req),30);
+    check(scopes.slice(1).includes(body.area));
+    const phone=clean(body.phone,25);
+    check(/^\+?[\d ()-]{7,25}$/.test(phone) && phone.replace(/\D/g,'').length>=7,'Revisa el teléfono.');
+    await run('INSERT INTO requests(area,customer,phone,details,status,created) VALUES(?,?,?,?,?,?)',[body.area,clean(body.customer),phone,clean(body.details,1200),'Pendiente',new Date().toISOString()]);
+    return {};
+  }
+  const session=token && await one("SELECT name,until FROM sessions WHERE token=?",[tokenHash(token)]);
+  const user=session && await lookup(session.name);
+  check(user?.active && session.until>Date.now(),'Inicia sesión para continuar.',401);
+  const rights=rightsOf(user);
+  if(route==='me')return {name:user.name,rights};
+  check(rights.includes(body.area),'Acceso denegado.',403);
+  if(body.area==='faq'){
+    check(user.name==='admin','Solo el administrador puede editar las preguntas.',403);
+    if(route==='list')return faqList();
+    if(route==='remove'){
+      check((await run('DELETE FROM faq WHERE id=?',[body.id])).changes,'Pregunta no disponible.',404);
+      return {};
+    }
+    check(route==='save');
+    const question=clean(body.question,180),answer=clean(body.answer,1500);
+    if(body.id)check((await run('UPDATE faq SET question=?,answer=? WHERE id=?',[question,answer,body.id])).changes,'Pregunta no disponible.',404);
+    else await run('INSERT INTO faq(question,answer) VALUES(?,?)',[question,answer]);
+    return {};
+  }
+  if(body.area==='contacto'){
+    check(user.name==='admin','Solo el administrador puede editar el contacto.',403);
+    if(route==='list')return publicContact();
+    check(route==='save');
+    return saveContact(body);
+  }
+  if(body.area==='usuarios'){
+    check(user.name==='admin','Acceso denegado.',403);
+    if(route==='list')return (await all("SELECT name,rights,active,salt FROM accounts WHERE name!='admin' ORDER BY name",[])).map(({name,rights,active,salt})=>({name,rights:JSON.parse(rights),active,version:accountVersion(salt)}));
+    const name=clean(body.name,32).toLowerCase();
+    check(/^[a-z0-9._-]{3,32}$/.test(name) && name!=='admin','Nombre de usuario no válido.');
+    if(route==='remove'){
+      const target=await lookup(name);
+      check(target && accountVersion(target.salt)===body.version,'La cuenta ha cambiado o ya se eliminó. Actualiza la lista.',409);
+      const deletion=await run("DELETE FROM accounts WHERE name=? AND salt=? AND name!='admin'",[name,target.salt]);
+      check(deletion.changes===1,'La cuenta ya no está disponible.',409);
+      await revoke(name);
+      return {};
+    }
+    check(Array.isArray(body.rights) && body.rights.every(r=>scopes.includes(r)) && (!body.active || body.rights.length),'Elige al menos un permiso.');
+    const access=JSON.stringify([...new Set(body.rights)]);
+    if(route==='create'){
+      check(!(await lookup(name)),'Ese nombre ya existe.');
+      await run('INSERT INTO accounts VALUES(?,?,?,?,1)',[name,...passwordData(body.password),access]);
+    }else{
+      check(route==='save' && await lookup(name));
+      if(body.password) await run('UPDATE accounts SET salt=?,hash=?,rights=?,active=? WHERE name=?',[...passwordData(body.password),access,Number(!!body.active),name]);
+      else await run('UPDATE accounts SET rights=?,active=? WHERE name=?',[access,Number(!!body.active),name]);
+      await revoke(name);
+    }
+    return {};
+  }
+  if(body.area==='catalogo'){
+    if(route==='list')return catalog();
+    if(route==='remove'){
+      check(user.name==='admin','Solo el administrador puede eliminar coches.',403);
+      await run('DELETE FROM cars WHERE id=?',[body.id]);
+      return {};
+    }
+    check(route==='save','Acción de catálogo inválida.');
+    const {name,category,year,km,fuel,price,image}=body;
+    check(['SUV','Berlina','Deportivo'].includes(category),'Selecciona una carrocería.');
+    check(typeof name==='string' && name.trim() && name.length<=80,'Indica la marca y el modelo.');
+    check(typeof fuel==='string' && fuel.trim() && fuel.length<=30,'Indica el combustible.');
+    check(Number.isSafeInteger(year) && year>=1886 && year<=new Date().getFullYear()+1,'Revisa el año del vehículo.');
+    check(Number.isSafeInteger(km) && km>=0,'Introduce los kilómetros sin decimales.');
+    check(Number.isFinite(price) && price>0 && Number.isSafeInteger(Math.round(price*100)) && Math.round(price*100)/100===price,'El precio debe ser positivo y tener como máximo dos decimales.');
+    check(typeof image==='string' && image.length<3000000 && (/^[\d]{13}-[a-f0-9]{12}$/.test(image) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)),'Selecciona una foto JPG, PNG o WebP de hasta 2 MB.');
+    const data=JSON.stringify({name:clean(name),category,year,km,fuel:clean(fuel,30),price,image});
+    if(body.id)check((await run('UPDATE cars SET data=? WHERE id=?',[data,body.id])).changes,'El coche ya no existe.');
+    else await run('INSERT INTO cars(data) VALUES(?)',[data]);
+    return {};
+  }
+  if(route==='remove'){
+    check(user.name==='admin','Solo el administrador puede eliminar solicitudes.',403);
+    check(Number.isSafeInteger(body.id) && body.id>0,'Solicitud no válida.');
+    const deleted=await run('DELETE FROM requests WHERE id=? AND area=?',[body.id,body.area]);
+    check(deleted.changes===1,'La solicitud ya no está disponible.',404);
+    return {};
+  }
+  if(route==='list')return (await all('SELECT * FROM requests WHERE area=? ORDER BY id DESC',[body.area]));
+  const statuses=body.area==='consultas' ? ['Pendiente','En curso','Respondida'] : ['Pendiente','En curso','Confirmada','Finalizada','Cancelada'];
+  check(route==='save' && statuses.includes(body.status));
+  check((await run('UPDATE requests SET status=? WHERE id=? AND area=?',[body.status,body.id,body.area])).changes,'Solicitud no disponible.',404);
+  return {};
+}
+
+module.exports=async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ try{
+  ready ||= initialize().catch(error=>{ready=null;throw error});
+  await ready;
+  const route=String(req.query.action||'');
+  if(req.method==='GET'){
+    const reads={faq:faqList,contact:publicContact,catalog};
+    check(Object.hasOwn(reads,route),'Recurso no disponible',404);
+    return res.status(200).json(await reads[route]());
+  }
+  check(req.method==='POST' && req.headers.origin==='https://'+req.headers.host && req.headers['content-type']==='application/json','Origen no válido.',403);
+  const body=req.body;
+  check(body && typeof body==='object' && !Array.isArray(body));
+  return res.status(200).json(await api(route,body,req,res));
+ }catch(error){return res.status(error.status||503).json({error:error.status?error.message:'Servicio temporalmente no disponible.'})}
+};
