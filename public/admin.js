@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes'};
+const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes',password:'Cambiar contraseña'};
 const setup = location.hash.slice(1);
 let me,area;
 function message(text){
@@ -59,14 +59,14 @@ function editForm(heading,markup,submit){
       save.disabled=true;
       try{
         await submit(form);
-        await load(area);
+        if(me)await load(area);
       }finally{save.disabled=false}
     });
   };
   form.scrollIntoView({block:'start'});
 }
 function editUser(user){
-  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq'].includes(key));
+  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq','password'].includes(key));
   editForm(user?'Editar permisos':'Nuevo trabajador',
     '<label>Usuario<input name="name" pattern="[a-zA-Z0-9._\\-]{3,32}" required autocomplete="off"></label>'+
     '<label>'+ (user?'Nueva contraseña (dejar en blanco para conservarla)':'Contraseña') +
@@ -227,6 +227,22 @@ async function load(key){
   $('#section-picker').value=key;
   for(const b of $('#tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===key));
   $('#title').focus({preventScroll:true});
+  if(key==='password'){
+    editForm('Contraseña del administrador',
+      '<label>Contraseña actual<input type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>'+
+      '<label>Nueva contraseña (mínimo 12 caracteres)<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>'+
+      '<label>Repite la nueva contraseña<input type="password" name="confirm" autocomplete="new-password" minlength="12" maxlength="128" required></label>'+
+      '<p>Al guardar se cerrarán las sesiones de admin en todos los dispositivos.</p>',
+      async form=>{
+        const {currentPassword,password,confirm}=Object.fromEntries(new FormData(form));
+        if(password!==confirm)throw new Error('Las contraseñas nuevas deben coincidir.');
+        await api('change-password',{currentPassword,password});
+        login.reset();
+        loginScreen();
+        message('Contraseña cambiada. Inicia sesión con la nueva contraseña.');
+      });
+    return;
+  }
   const items=await api('list',{area:key});
   if(version!==revision||!me)return;
   if(key==='contacto'){
@@ -261,10 +277,10 @@ async function start(account){
   const groups=[
     ['Solicitudes',['consultas','visitas','financiacion','tasaciones']],
     ['Concesionario',['catalogo','contacto','faq']],
-    ['Equipo',['usuarios']]
+    ['Equipo',['usuarios','password']]
   ];
   for(const [caption,keys] of groups){
-    const visible=keys.filter(key=>me.rights.includes(key));
+    const visible=keys.filter(key=>key==='password' ? me.name==='admin' : me.rights.includes(key));
     if(!visible.length)continue;
     const group=add($('#tabs'),'div','');
     group.className='nav-group';
