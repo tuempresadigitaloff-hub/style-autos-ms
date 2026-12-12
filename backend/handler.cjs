@@ -110,7 +110,8 @@ async function api(route,body,req,res){
     check(user?.active && crypto.timingSafeEqual(attempt,Buffer.from(user.hash,'hex')),'Usuario o contraseña incorrectos.',401);
     const key=secret();
     if(token)await run('DELETE FROM sessions WHERE token=?',[tokenHash(token)]);
-    await run('INSERT INTO sessions(token,name,until) VALUES(?,?,?)',[tokenHash(key),name,Date.now()+28800000]);
+    const created = await run('INSERT INTO sessions(token,name,until) SELECT ?,name,? FROM accounts WHERE name=? AND salt=? AND active=1',[tokenHash(key),Date.now()+28800000,name,user.salt]);
+    check(created.changes===1,'Vuelve a iniciar sesión.',401);
     cookie(key);
     return {name,rights:rightsOf(user)};
   }
@@ -128,6 +129,21 @@ async function api(route,body,req,res){
   check(user?.active && session.until>Date.now(),'Inicia sesión para continuar.',401);
   const rights=rightsOf(user);
   if(route==='me')return {name:user.name,rights};
+  if(route==='change-password'){
+    check(user.name==='admin','Acceso denegado.',403);
+    await throttle('password:'+clientAddress(req),10);
+    clean(body.currentPassword,128);
+    check(crypto.timingSafeEqual(digest(body.currentPassword,user.salt),Buffer.from(user.hash,'hex')),'La contraseña actual es incorrecta.',403);
+    check(body.password!==body.currentPassword,'Elige una contraseña distinta.');
+    const [salt,hash]=passwordData(body.password);
+    const [updated]=await db.batch([
+      {sql:'UPDATE accounts SET salt=?,hash=? WHERE name=? AND salt=?',args:[salt,hash,user.name,user.salt]},
+      {sql:'DELETE FROM sessions WHERE name=? AND EXISTS (SELECT 1 FROM accounts WHERE name=? AND salt=?)',args:[user.name,user.name,salt]}
+    ],'write');
+    check(updated.rowsAffected===1,'La cuenta ha cambiado. Vuelve a iniciar sesión.',409);
+    cookie('');
+    return {};
+  }
   check(rights.includes(body.area),'Acceso denegado.',403);
   if(body.area==='faq'){
     check(user.name==='admin','Solo el administrador puede editar las preguntas.',403);
