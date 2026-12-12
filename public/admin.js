@@ -1,6 +1,8 @@
 const $ = selector => document.querySelector(selector);
-const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes',password:'Cambiar contraseña'};
-const setup = location.hash.slice(1);
+const labels = {consultas:'Consultas',usuarios:'Usuarios',catalogo:'Catálogo',visitas:'Visitas',financiacion:'Financiación',tasaciones:'Tasaciones',contacto:'Contacto',faq:'Preguntas frecuentes',password:'Cambiar contraseña',recovery:'Correo de recuperación'};
+const recoveryLink=/^#(verify|reset)=([a-f0-9]{64})$/.exec(location.hash);
+const setup = recoveryLink ? '' : location.hash.slice(1);
+if(recoveryLink)history.replaceState(null,'',location.pathname+location.search);
 let me,area;
 function message(text){
   $('#notice').textContent=text;
@@ -66,7 +68,7 @@ function editForm(heading,markup,submit){
   form.scrollIntoView({block:'start'});
 }
 function editUser(user){
-  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq','password'].includes(key));
+  const rights=Object.keys(labels).filter(key=>!['usuarios','contacto','faq','password','recovery'].includes(key));
   editForm(user?'Editar permisos':'Nuevo trabajador',
     '<label>Usuario<input name="name" pattern="[a-zA-Z0-9._\\-]{3,32}" required autocomplete="off"></label>'+
     '<label>'+ (user?'Nueva contraseña (dejar en blanco para conservarla)':'Contraseña') +
@@ -227,6 +229,24 @@ async function load(key){
   $('#section-picker').value=key;
   for(const b of $('#tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===key));
   $('#title').focus({preventScroll:true});
+  if(key==='recovery'){
+    const settings=await api('recovery-settings');
+    if(version!==revision||!me)return;
+    const records=$('#records');
+    add(records,'p',settings.email?'Correo verificado: '+settings.email:'Sin correo verificado.');
+    if(!settings.enabled){
+      add(records,'p','Para activar el envío, configura el remitente y la clave de Resend en Vercel.');
+      return;
+    }
+    editForm('Verificar correo del propietario',
+      '<label>Correo de recuperación<input type="email" name="email" autocomplete="email" maxlength="254" required></label>'+
+      '<label>Contraseña actual<input type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>',
+      async form=>{
+        await api('enroll-recovery',Object.fromEntries(new FormData(form)));
+        message('Abre el mensaje en tu correo y confirma la dirección. El enlace caduca en 15 minutos.');
+      });
+    return;
+  }
   if(key==='password'){
     editForm('Contraseña del administrador',
       '<label>Contraseña actual<input type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>'+
@@ -277,10 +297,10 @@ async function start(account){
   const groups=[
     ['Solicitudes',['consultas','visitas','financiacion','tasaciones']],
     ['Concesionario',['catalogo','contacto','faq']],
-    ['Equipo',['usuarios','password']]
+    ['Equipo',['usuarios','password','recovery']]
   ];
   for(const [caption,keys] of groups){
-    const visible=keys.filter(key=>key==='password' ? me.name==='admin' : me.rights.includes(key));
+    const visible=keys.filter(key=>['password','recovery'].includes(key) ? me.name==='admin' : me.rights.includes(key));
     if(!visible.length)continue;
     const group=add($('#tabs'),'div','');
     group.className='nav-group';
@@ -312,7 +332,33 @@ login.onsubmit=event=>{
     await start(account);
   });
 };
-if(setup){
+if(recoveryLink){
+  const [,purpose,key]=recoveryLink;
+  const verify=purpose==='verify';
+  login.hidden=false;
+  login.replaceChildren();
+  add(login,'h1',verify?'Verifica tu correo':'Restablece tu contraseña');
+  if(!verify){
+    login.insertAdjacentHTML('beforeend','<label>Nueva contraseña (mínimo 12 caracteres)<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>'+
+      '<label>Repite la contraseña<input type="password" name="confirm" autocomplete="new-password" required></label>');
+  }
+  const submit=add(login,'button',verify?'Confirmar correo':'Guardar contraseña');
+  submit.className='btn';
+  login.onsubmit=event=>{
+    event.preventDefault();
+    run(async()=>{
+      const values=new FormData(login);
+      if(!verify && values.get('password')!==values.get('confirm'))throw Error('Las contraseñas deben coincidir.');
+      submit.disabled=true;
+      try{
+        await api('consume-recovery',{purpose,key,password:values.get('password')});
+        login.replaceChildren();
+        message(verify?'Correo de recuperación verificado.':'Contraseña guardada. Ya puedes iniciar sesión.');
+        add(login,'a','Ir al acceso del equipo').href='admin.html';
+      }finally{submit.disabled=false}
+    });
+  };
+}else if(setup){
   login.hidden=false;
   login.elements.name.readOnly=true;
   login.elements.password.minLength=12;
@@ -321,6 +367,13 @@ if(setup){
   $('#login button').textContent='Configurar administrador';
   message('Usa al menos 12 caracteres.');
 }else{
+  const forgot=button(login,'He olvidado mi contraseña',async()=>{
+    forgot.disabled=true;
+    try{
+      await api('request-recovery');
+      message('Si el dueño ha verificado su correo, recibirá un enlace válido durante 15 minutos.');
+    }finally{forgot.disabled=false}
+  });
   api('me').then(start).catch(loginScreen);
 }
 setInterval(()=>{if(me)api('me').catch(loginScreen)},30000);
