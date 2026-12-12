@@ -10,7 +10,12 @@ async function one(sql,args=[]){return (await all(sql,args))[0];}
 async function run(sql,args=[]){return {changes:(await db.execute({sql,args})).rowsAffected};}
 async function initialize(){
  if(!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)throw Error('Missing database');
- db=createClient({url:process.env.TURSO_DATABASE_URL.trim().replace(/^libsql:\/\//i, 'https://'),authToken:process.env.TURSO_AUTH_TOKEN.trim()});
+ const credential = process.env.TURSO_AUTH_TOKEN.trim();
+ if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(credential)) {
+   console.error('Invalid Turso token format');
+   throw Error('Invalid database configuration');
+ }
+ db=createClient({url:process.env.TURSO_DATABASE_URL.trim().replace(/^libsql:\/\//i, 'https://'),authToken:credential});
  const statements = require('./schema.json');
  let transaction;
  let step = 'connect';
